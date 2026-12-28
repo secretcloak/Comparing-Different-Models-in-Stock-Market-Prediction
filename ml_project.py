@@ -5,6 +5,9 @@
 # =============================================================================
 # IMPORTS
 # =============================================================================
+import argparse
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from datetime import datetime
@@ -24,7 +27,17 @@ from sklearn.metrics import (
 )
 from sklearn.decomposition import PCA
 from sklearn.model_selection import TimeSeriesSplit
-from IPython.display import HTML, display
+
+# =============================================================================
+# COMMAND LINE
+# =============================================================================
+parser = argparse.ArgumentParser(description="Compare ML models on one S&P 500 stock.")
+parser.add_argument('--data', default='all_stocks_5yr.csv', help='path to the dataset (default: %(default)s)')
+parser.add_argument('--ticker', help='stock ticker, e.g. AAPL (asked for when left out)')
+parser.add_argument('--output', default='stock_ml_dashboard.html', help='dashboard file to write (default: %(default)s)')
+args = parser.parse_args()
+if not Path(args.data).is_file():
+    parser.error(f"dataset not found: {args.data} (see the README for the download link)")
 
 np.random.seed(42)
 
@@ -37,21 +50,25 @@ print(f"Execution Timestamp: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 # =============================================================================
 # DATA ACQUISITION
 # =============================================================================
-print("\nLoading dataset: all_stocks_5yr.csv")
-df_raw = pd.read_csv('/content/all_stocks_5yr.csv')
+print(f"\nLoading dataset: {args.data}")
+# The Kaggle version of this file calls the ticker column "Name"
+df_raw = pd.read_csv(args.data).rename(columns={'Name': 'ticker'})
 
 AVAILABLE_TICKERS = sorted(df_raw['ticker'].unique())
-print("\nAvailable tickers (first 100):")
-print(", ".join(AVAILABLE_TICKERS[:100]))
-print("\n(Example tickers: AAPL, MSFT, TSLA, AMZN, GOOGL)")
-
-while True:
-    user_ticker = input("\nEnter stock ticker (e.g. AAPL): ").upper().strip()
-    if user_ticker in AVAILABLE_TICKERS:
-        print(f"\n Selected ticker: {user_ticker}")
-        break
-    else:
+if args.ticker:
+    user_ticker = args.ticker.upper().strip()
+    if user_ticker not in AVAILABLE_TICKERS:
+        parser.error(f"ticker '{user_ticker}' is not in the dataset")
+else:
+    print("\nAvailable tickers (first 100):")
+    print(", ".join(AVAILABLE_TICKERS[:100]))
+    print("\n(Example tickers: AAPL, MSFT, AMZN, GOOGL)")
+    while True:
+        user_ticker = input("\nEnter stock ticker (e.g. AAPL): ").upper().strip()
+        if user_ticker in AVAILABLE_TICKERS:
+            break
         print(f" '{user_ticker}' not found. Available tickers include: {', '.join(AVAILABLE_TICKERS[:20])}")
+print(f"\n Selected ticker: {user_ticker}")
 
 df = df_raw[df_raw['ticker'] == user_ticker].copy()
 df['date'] = pd.to_datetime(df['date'])
@@ -311,6 +328,14 @@ rf_rec  = recall_score(y_test_c, y_pred_rf_c, zero_division=0);   rf_f1   = f1_s
 cm_dt   = confusion_matrix(y_test_c, y_pred_dt_c).tolist()
 cm_rf   = confusion_matrix(y_test_c, y_pred_rf_c).tolist()
 
+# Baselines that ignore the features. A model is only useful if it beats them.
+zero_pred     = np.zeros_like(y_test_r)                              # "the price will not change"
+base_r2       = r2_score(y_test_r, zero_pred)
+base_mae      = mean_absolute_error(y_test_r, zero_pred)
+base_rmse     = np.sqrt(mean_squared_error(y_test_r, zero_pred))
+majority      = int(y_train_c.mean() >= 0.5)                         # the more common direction in training
+base_acc      = accuracy_score(y_test_c, np.full_like(y_test_c, majority))
+
 # Feature importances (from RF regressor)
 feat_importances = {
     f: round(float(v), 4)
@@ -357,6 +382,7 @@ for name, r2, mae, rmse in [
     ("Decision Tree",      dt_r2, dt_mae, dt_rmse),
     ("Random Forest",      rf_r2, rf_mae, rf_rmse),
     ("Gradient Boosting",  gb_r2, gb_mae, gb_rmse),
+    ("Baseline: no change", base_r2, base_mae, base_rmse),
 ]:
     print(f"  {name:<22}  R²={r2:+.4f}  MAE={mae:.6f}  RMSE={rmse:.6f}")
 
@@ -364,6 +390,7 @@ print(f"\nCLASSIFICATION RESULTS  (target = up/down day)")
 print("-" * 60)
 print(f"  Decision Tree   Acc={dt_acc:.4f}  Prec={dt_prec:.4f}  Rec={dt_rec:.4f}  F1={dt_f1:.4f}")
 print(f"  Random Forest   Acc={rf_acc:.4f}  Prec={rf_prec:.4f}  Rec={rf_rec:.4f}  F1={rf_f1:.4f}")
+print(f"  Baseline        Acc={base_acc:.4f}  (always predicts {'up' if majority else 'down'})")
 print(f"\nCLUSTERING   Silhouette={sil:.4f}  Stocks={len(df_cluster)}")
 print("=" * 90)
 
@@ -947,7 +974,7 @@ inits['lr'](); done['lr']=true;
 # =============================================================================
 # SAVE & DISPLAY
 # =============================================================================
-output_path = '/content/stock_ml_dashboard.html'
+output_path = args.output
 
 with open(output_path, 'w', encoding='utf-8') as f:
     f.write(html_content)
@@ -956,4 +983,11 @@ print(f"\n{'='*90}")
 print(f" Dashboard saved → {output_path}")
 print(f"{'='*90}")
 
-display(HTML(html_content))
+# In a notebook, also show the dashboard inline
+try:
+    get_ipython()
+except NameError:
+    pass
+else:
+    from IPython.display import HTML, display
+    display(HTML(html_content))

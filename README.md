@@ -53,7 +53,7 @@ This project implements and compares **7 machine learning models** across three 
 | **Decision Tree** | **50.4%** | 56.5% | 44.5% | **0.498** |
 | Random Forest | 50.0% | 63.8% | 21.9% | 0.326 |
 
-> Both models perform near the 50% random baseline, reflecting the difficulty of direction prediction.
+> Both models perform near the 50% random baseline, reflecting the difficulty of direction prediction. The script also prints two baselines that use no features, "the price will not change" and "always the more common direction", because a model is only useful if it beats them.
 
 ### Clustering
 
@@ -94,36 +94,37 @@ This project implements and compares **7 machine learning models** across three 
 - **Momentum** — RSI-14, MACD + signal + histogram, 5/10/20-day momentum
 - **Volume** — volume ratio vs 10-day MA, OBV, lagged volume
 - **Lag features** — return lags (1, 2, 3, 5 days), H-L range lags
-- **Price ratios** — close/SMA5, close/SMA20, close/EMA10 (scale-free, no leakage)
+- **Raw prices** — open, high, low, and the close of 1, 2, 3 and 5 days ago
 
-> Raw price lags (`close_lag1` etc.) were intentionally excluded to avoid data leakage — `close_lag1 ≈ today's close` would let models trivially reconstruct the return denominator.
+> All features use only data up to the current day, and the target is the return of the next day, so there is no look-ahead leakage. The raw price features depend on the price level, so the models can struggle when the test period trades above the range seen in training.
 
 ---
 
 ## Project Structure
 
 ```
-├── stock_ml_dashboard.py     # Main pipeline (run in Google Colab)
-├── stock_ml_dashboard.html   # Generated interactive dashboard (output)
-├── README.md
-└── report/
-    └── CS245_ML_Project_Report.pdf
+├── ml_project.py                  # Features, models, metrics and dashboard
+├── requirements.txt
+├── tests/test_pipeline.py         # Runs the script on synthetic prices
+└── .github/workflows/ci.yml
 ```
 
 ---
 
 ## How to Run
 
-1. Open [Google Colab](https://colab.research.google.com)
-2. Upload `all_stocks_5yr.csv` to `/content/`
-3. Upload and run `stock_ml_dashboard.py`
-4. Enter any S&P 500 ticker when prompted (e.g. `AAPL`, `MSFT`, `GOOGL`)
-5. The dashboard renders inline in Colab and is saved to `/content/stock_ml_dashboard.html`
+Download `all_stocks_5yr.csv` (link above) into this folder, then:
 
 ```bash
-# Install dependencies (auto-handled in script)
-pip install scikit-learn pandas numpy
+pip install -r requirements.txt
+python ml_project.py --ticker AAPL
 ```
+
+This prints the results and writes `stock_ml_dashboard.html`. Leave out `--ticker` to choose from a list, and use `--data` and `--output` for other file locations.
+
+In Google Colab, upload both files and run `%run ml_project.py --ticker AAPL` to see the dashboard inline.
+
+To run the test: `pip install pytest && pytest`
 
 ---
 
@@ -151,7 +152,3 @@ The output is a **self-contained HTML file** — no Python or server required, o
 - **Direction prediction barely beats random.** 50.4% accuracy confirms historical price patterns have very limited predictive power for next-day direction.
 - **Clustering reveals real structure.** Silhouette score of 0.521 confirms stocks naturally group into distinct low/medium/high risk-return profiles, useful for portfolio diversification.
 - **Most important features:** `volatility_5`, `volume_lag1`, momentum indicators, `BB_pct`, `RSI_14`.
-
----
-
-
