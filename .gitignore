@@ -1,0 +1,5 @@
+__pycache__/
+.pytest_cache/
+.venv/
+all_stocks_5yr.csv
+stock_ml_dashboard.html
